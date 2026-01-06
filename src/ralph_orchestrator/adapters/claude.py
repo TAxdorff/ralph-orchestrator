@@ -67,12 +67,53 @@ class ClaudeAdapter(ToolAdapter):
         self._model = model or self.DEFAULT_MODEL
         self._subprocess_pid: Optional[int] = None
         self._console = RalphConsole()
-    
+
+        # Log authentication method if verbose
+        if self.verbose:
+            auth_status = self.get_auth_status()
+            if auth_status["auth_method"] == "oauth":
+                logger.info("Using OAuth authentication (Claude Pro/Max subscription)")
+            elif auth_status["auth_method"] == "api_key":
+                logger.info("Using API key authentication")
+            else:
+                logger.warning("No authentication configured - SDK may prompt for login")
+
     def check_availability(self) -> bool:
         """Check if Claude SDK is available and properly configured."""
         # Claude Code SDK works without API key - it uses the local environment
         return CLAUDE_SDK_AVAILABLE
-    
+
+    def get_auth_status(self) -> dict:
+        """Get current authentication status.
+
+        Returns:
+            Dictionary with auth information:
+            - auth_method: 'oauth', 'api_key', or 'none'
+            - has_oauth_token: Whether CLAUDE_CODE_OAUTH_TOKEN is set
+            - has_api_key: Whether ANTHROPIC_API_KEY is set
+            - is_authenticated: Whether any auth method is available
+        """
+        oauth_token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+
+        has_oauth = bool(oauth_token)
+        has_api_key = bool(api_key)
+
+        # OAuth takes precedence when both are set
+        if has_oauth:
+            auth_method = "oauth"
+        elif has_api_key:
+            auth_method = "api_key"
+        else:
+            auth_method = "none"
+
+        return {
+            "auth_method": auth_method,
+            "has_oauth_token": has_oauth,
+            "has_api_key": has_api_key,
+            "is_authenticated": has_oauth or has_api_key,
+        }
+
     def configure(self,
                   system_prompt: Optional[str] = None,
                   allowed_tools: Optional[list] = None,
