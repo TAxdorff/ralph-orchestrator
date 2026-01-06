@@ -430,6 +430,106 @@ IMPORTANT:
     return False
 
 
+def setup_oauth_command(status_only: bool = False, non_interactive: bool = False, ensure_config: bool = False):
+    """Handle the setup-oauth command."""
+    from .auth.oauth import (
+        get_oauth_status,
+        is_claude_cli_available,
+        setup_oauth_token,
+        ensure_onboarding_complete,
+        OAUTH_TOKEN_ENV,
+    )
+
+    _console.print_header("Claude OAuth Authentication Setup")
+
+    # Always show current status first
+    status = get_oauth_status()
+
+    _console.print_info("Current Status:")
+
+    if status["has_token"]:
+        _console.print_success(f"  OAuth Token: Set ({status['token_preview']})")
+    else:
+        _console.print_warning(f"  OAuth Token: Not set ({OAUTH_TOKEN_ENV})")
+
+    if status["has_api_key"]:
+        _console.print_info("  API Key: Set (will be overridden by OAuth token)")
+
+    if status["config_exists"]:
+        if status["has_onboarding"]:
+            _console.print_success("  Claude Config: Ready")
+        else:
+            _console.print_warning("  Claude Config: Missing hasCompletedOnboarding")
+    else:
+        _console.print_warning(f"  Claude Config: Not found ({status['config_path']})")
+
+    _console.print_separator()
+
+    if status["is_ready"]:
+        _console.print_success("OAuth authentication is fully configured!")
+        _console.print_info(f"Authentication method: {status['auth_method']}")
+        return
+
+    if status_only:
+        if not status["is_ready"]:
+            _console.print_warning("OAuth is not fully configured. Run 'ralph setup-oauth' to set up.")
+        return
+
+    # Handle --ensure-config flag
+    if ensure_config or not status["has_onboarding"]:
+        if not status["has_onboarding"]:
+            _console.print_status("Setting up Claude configuration...")
+            if ensure_onboarding_complete():
+                _console.print_success("Claude config updated with hasCompletedOnboarding=true")
+            else:
+                _console.print_error("Failed to update Claude config")
+
+    # If token is missing, guide through setup
+    if not status["has_token"]:
+        _console.print_separator()
+
+        if not is_claude_cli_available():
+            _console.print_error("Claude Code CLI is not installed")
+            _console.print_info("Install it first:")
+            _console.print_message("  npm install -g @anthropic-ai/claude-code")
+            _console.print_message("  # or")
+            _console.print_message("  brew install --cask claude-code")
+            return
+
+        if non_interactive:
+            _console.print_info("To set up OAuth authentication:")
+            _console.print_message("")
+            _console.print_message("1. Generate your OAuth token:")
+            _console.print_message("   claude setup-token")
+            _console.print_message("")
+            _console.print_message("2. Set the environment variable:")
+            _console.print_message(f"   export {OAUTH_TOKEN_ENV}=<your-token>")
+            _console.print_message("")
+            _console.print_message("3. Add to your shell profile for persistence:")
+            _console.print_message(f"   echo 'export {OAUTH_TOKEN_ENV}=<your-token>' >> ~/.bashrc")
+            _console.print_message("")
+            _console.print_message("4. Run 'ralph setup-oauth --status' to verify")
+        else:
+            _console.print_info("Let's set up your OAuth token...")
+            _console.print_message("")
+
+            response = input("Generate OAuth token now? This will open a browser. (Y/n) ").strip().lower()
+            if response in ('', 'y', 'yes'):
+                result = setup_oauth_token(interactive=True)
+
+                if result["success"]:
+                    _console.print_success("Token generated!")
+                    _console.print_message("")
+                    _console.print_info("Add this to your shell profile:")
+                    _console.print_message(f"  export {OAUTH_TOKEN_ENV}={result['token']}")
+                else:
+                    _console.print_warning(result["message"])
+                    if result["instructions"]:
+                        for instruction in result["instructions"]:
+                            _console.print_message(f"  {instruction}")
+            else:
+                _console.print_info("Cancelled. Run 'ralph setup-oauth' when ready.")
+
 
 
 def main():
@@ -501,7 +601,28 @@ Examples:
         default='auto',
         help='AI agent to use: claude/c, gemini/g, qchat/q, auto (default: auto)'
     )
-    
+
+    # Setup OAuth command
+    oauth_parser = subparsers.add_parser(
+        'setup-oauth',
+        help='Configure OAuth authentication for Claude Pro/Max subscription'
+    )
+    oauth_parser.add_argument(
+        '--status',
+        action='store_true',
+        help='Show current OAuth authentication status'
+    )
+    oauth_parser.add_argument(
+        '--non-interactive',
+        action='store_true',
+        help='Show setup instructions without running interactive setup'
+    )
+    oauth_parser.add_argument(
+        '--ensure-config',
+        action='store_true',
+        help='Ensure ~/.claude.json has required configuration'
+    )
+
     # Run command (default) - add all the run options
     run_parser = subparsers.add_parser('run', help='Run the orchestrator')
     
@@ -713,7 +834,15 @@ Examples:
         interactive_mode = args.interactive or not args.ideas
         generate_prompt(args.ideas, args.output, interactive_mode, args.agent)
         sys.exit(0)
-    
+
+    if command == 'setup-oauth':
+        setup_oauth_command(
+            status_only=getattr(args, 'status', False),
+            non_interactive=getattr(args, 'non_interactive', False),
+            ensure_config=getattr(args, 'ensure_config', False),
+        )
+        sys.exit(0)
+
     # Run command (default)
     # Set up logging
     log_level = logging.DEBUG if args.verbose else logging.INFO
