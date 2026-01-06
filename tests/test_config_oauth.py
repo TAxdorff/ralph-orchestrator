@@ -1,10 +1,6 @@
 # tests/test_config_oauth.py
 """Tests for OAuth configuration in ralph.yml."""
 
-import pytest
-import tempfile
-import yaml
-from pathlib import Path
 
 from ralph_orchestrator.main import RalphConfig
 
