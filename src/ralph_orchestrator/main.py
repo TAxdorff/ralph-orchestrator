@@ -232,6 +232,11 @@ class RalphConfig:
     show_token_usage: bool = True  # Display token usage after iterations
     show_timestamps: bool = True  # Include timestamps in output
 
+    # OAuth authentication configuration
+    use_oauth: bool = False  # Use OAuth instead of API key when available
+    oauth_token_env: str = "CLAUDE_CODE_OAUTH_TOKEN"  # Environment variable for OAuth token
+    oauth_auto_setup: bool = True  # Automatically run ensure_onboarding_complete
+
     # Thread safety lock - not included in initialization/equals
     _lock: threading.RLock = field(
         default_factory=threading.RLock, init=False, repr=False, compare=False

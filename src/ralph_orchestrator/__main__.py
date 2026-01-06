@@ -117,6 +117,12 @@ max_iterations: 100
 max_runtime: 14400
 verbose: false
 
+# OAuth authentication (for Claude Pro/Max subscription)
+# Set use_oauth: true to prefer OAuth over API key
+# Run 'ralph setup-oauth' to configure OAuth token
+use_oauth: false
+oauth_token_env: CLAUDE_CODE_OAUTH_TOKEN
+
 # Adapter configurations
 adapters:
   claude:
